@@ -1,0 +1,288 @@
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<title>LaTeX → MathType 一键转换</title>
+<HTA:APPLICATION
+  ID="MtConvertApp"
+  APPLICATIONNAME="LaTeX to MathType"
+  BORDER="dialog"
+  BORDERSTYLE="thin"
+  CAPTION="yes"
+  CONTEXTMENU="no"
+  ICON=""
+  MAXIMIZEBUTTON="no"
+  MINIMIZEBUTTON="yes"
+  SCROLL="no"
+  SELECTION="no"
+  SHOWINTASKBAR="yes"
+  SINGLEINSTANCE="yes"
+  SYSMENU="yes"
+  VERSION="5.0"
+  WINDOWSTATE="normal"
+/>
+<style type="text/css">
+  * { box-sizing:border-box; }
+  body { font-family:"微软雅黑","Microsoft YaHei",sans-serif; font-size:13px;
+         margin:0; background:#f7f9fc; color:#2b3a4d; }
+  .hd { background:#20344f; color:#fff; padding:22px 30px 18px 30px; border-bottom:3px solid #4a90e2; }
+  .hd h1 { font-size:20px; margin:0 0 6px 0; font-weight:600; }
+  .hd .arrow { color:#5fa8ff; margin:0 6px; }
+  .hd .tag { display:inline-block; background:#2e4b70; color:#bcd6f7; font-size:11px;
+             padding:3px 10px; border-radius:10px; margin-left:12px; vertical-align:middle; font-weight:normal; }
+  .hd p { margin:0; font-size:12px; color:#9db6d4; }
+  .steps { background:#fff; border-bottom:1px solid #e4e9f0; padding:14px 30px; }
+  .st { display:inline-block; padding:6px 16px; margin-right:8px; font-size:12px;
+        color:#9aa8b8; border:1px solid #e4e9f0; border-radius:20px; background:#f7f9fc; }
+  .st.on   { background:#eaf3ff; color:#2166cf; border-color:#a9c9f5; font-weight:bold; }
+  .st.done { background:#e9f8ef; color:#1a8f50; border-color:#a9dfc1; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%;
+         background:#c3ccd8; margin-right:7px; vertical-align:middle; }
+  .st.on .dot   { background:#3d7eff; }
+  .st.done .dot { background:#28a265; }
+  .lnk { float:right; font-size:11px; color:#4a90e2; text-decoration:underline; cursor:pointer; padding-top:6px; }
+  .wrap { padding:20px 30px 24px 30px; }
+  .card { background:#fff; border:1px solid #e4e9f0; border-radius:10px;
+          padding:18px 20px; margin-bottom:16px; }
+  .ct { font-size:12px; font-weight:bold; color:#5d6e82; margin-bottom:12px; }
+  .ct .badge { display:inline-block; width:20px; height:20px; line-height:20px; text-align:center;
+               background:#4a90e2; color:#fff; border-radius:5px; font-size:11px; margin-right:8px; }
+  #fileInput { width:100%; padding:10px 11px; border:1px solid #d4dce6; border-radius:7px;
+               background:#fbfcfe; font-size:13px; font-family:"微软雅黑",sans-serif; color:#2b3a4d; }
+  .sel { display:inline-block; margin-top:10px; color:#8b98a8; font-size:12px; }
+  .sel.has { color:#1a8f50; font-weight:bold; }
+  table.paths { width:100%; border-collapse:collapse; }
+  table.paths td { padding:6px 0; }
+  table.paths td.lbl { width:78px; color:#7b8999; font-size:12px; vertical-align:middle; }
+  table.paths input { width:100%; padding:9px 11px; border:1px solid #dfe5ed; border-radius:7px;
+                      background:#f8fafc; font-size:12px; color:#52637a; font-family:"微软雅黑",sans-serif; }
+  .runrow { text-align:center; margin:6px 0 2px 0; }
+  .run { background:#2ea36a; color:#fff; border:1px solid #268d5b; padding:12px 46px;
+         font-size:15px; font-weight:bold; cursor:pointer; border-radius:8px;
+         font-family:"微软雅黑",sans-serif; }
+  .run:hover { background:#268d5b; }
+  .run:disabled { background:#c2ccd8; border-color:#b3becb; color:#eef2f7; cursor:not-allowed; }
+  .barbg { height:7px; background:#e2e8f0; border-radius:4px; margin:16px 0 10px 0; overflow:hidden; }
+  .bar { height:7px; width:0; background:#4a90e2; }
+  .status { font-size:12px; color:#6b7b8e; margin-bottom:14px; }
+  .loghd { background:#2a3d55; color:#a8c0dd; padding:8px 13px; font-size:11px;
+           border-radius:9px 9px 0 0; border:1px solid #e4e9f0; border-bottom:none; }
+  .loghd b { color:#6fb0ff; font-weight:normal; }
+  textarea { width:100%; height:180px; border:1px solid #e4e9f0; border-radius:0 0 9px 9px;
+             background:#182636; color:#b8d4f2; font-family:"微软雅黑","Microsoft YaHei",sans-serif;
+             font-size:12px; padding:12px; line-height:1.6; resize:none; }
+</style>
+<script language="VBScript">
+  Dim gShell, gFso, gToolDir, gDriver, gTimer, gRunning, gLastSize, gIdleTicks, gDesktop
+
+  Sub Window_OnLoad
+    On Error Resume Next
+    window.resizeTo 1100, 780
+    On Error GoTo 0
+    Set gShell = CreateObject("WScript.Shell")
+    Set gFso = CreateObject("Scripting.FileSystemObject")
+    gDesktop = gShell.SpecialFolders("Desktop")
+
+    ' 可移植：工具目录 = HTA 所在目录 \ tools
+    Dim u, here
+    u = document.URL
+    u = Replace(u, "file:///", "")
+    u = Replace(u, "/", "\")
+    here = Left(u, InStrRev(u, "\") - 1)
+    gToolDir = here & "\tools"
+    gDriver = gToolDir & "\driver.ps1"
+    gRunning = False
+    document.getElementById("btnRun").disabled = True
+    LogLine "就绪。选择含 $...$ 公式的 docx 后即可开始。"
+    LogLine "工具目录: " & gToolDir
+    If Not gFso.FileExists(gDriver) Then
+      MsgBox "未找到工具文件：" & vbCrLf & gDriver & vbCrLf & vbCrLf & _
+             "请确认 tools 文件夹与 一键转换.hta 在同一目录。", 48, "错误"
+    End If
+  End Sub
+
+  Sub OnFilePicked
+    Dim src, base, stem, nm
+    src = Trim(document.getElementById("fileInput").value)
+    If src = "" Then Exit Sub
+    If LCase(Right(src, 5)) <> ".docx" Then
+      MsgBox "请选择 .docx 文件", 48, "提示"
+      Exit Sub
+    End If
+    base = gFso.GetBaseName(src)
+    stem = base
+    If LCase(Right(stem, 2)) = "备份" Then stem = Left(stem, Len(stem) - 2)
+    If LCase(Right(stem, 10)) = "已转MathType" Then stem = Left(stem, Len(stem) - 10)
+    If Right(stem, 1) = "_" Then stem = Left(stem, Len(stem) - 1)
+
+    document.getElementById("src").value = src
+    document.getElementById("backup").value = gDesktop & "\" & stem & "_备份.docx"
+    document.getElementById("out").value = gDesktop & "\" & stem & "_已转MathType.docx"
+
+    nm = gFso.GetFileName(src)
+    document.getElementById("selname").innerText = "已选择: " & nm
+    document.getElementById("selname").className = "sel has"
+    document.getElementById("btnRun").disabled = False
+    document.getElementById("status").innerText = "已就绪。点【开始转换】。"
+    LogLine "已选择: " & src
+    LogLine "桌面备份: " & document.getElementById("backup").value
+    LogLine "输出结果: " & document.getElementById("out").value
+    SetStep 1
+  End Sub
+
+  Sub OnPathChange
+    Dim src
+    src = Trim(document.getElementById("src").value)
+    If src <> "" And gFso.FileExists(src) Then
+      document.getElementById("btnRun").disabled = False
+      document.getElementById("selname").innerText = "已填写源路径"
+      document.getElementById("selname").className = "sel has"
+      document.getElementById("status").innerText = "路径已填写。可以开始转换。"
+    End If
+  End Sub
+
+  Sub SetStep(n)
+    Dim i, e
+    For i = 1 To 4
+      Set e = document.getElementById("st" & i)
+      If i < n Then
+        e.className = "st done"
+      ElseIf i = n Then
+        e.className = "st on"
+      Else
+        e.className = "st"
+      End If
+    Next
+  End Sub
+
+  Function QE(s)
+    QE = Replace(s, """", """""")
+  End Function
+
+  Sub RunConvert
+    If gRunning Then Exit Sub
+    Dim src, backup, outp, logf
+    src = Trim(document.getElementById("src").value)
+    backup = Trim(document.getElementById("backup").value)
+    outp = Trim(document.getElementById("out").value)
+    If src = "" Then MsgBox "请先选择源文件", 48, "提示" : Exit Sub
+    If Not gFso.FileExists(src) Then MsgBox "源文件不存在：" & vbCrLf & src, 48, "提示" : Exit Sub
+    If LCase(src) = LCase(outp) Then MsgBox "输出路径不能等于源文件（原件不可覆盖）", 48, "提示" : Exit Sub
+    If LCase(src) = LCase(backup) Then MsgBox "备份路径不能等于源文件（原件不可覆盖）", 48, "提示" : Exit Sub
+
+    logf = gToolDir & "\run.log"
+    On Error Resume Next
+    gFso.DeleteFile logf, True
+    On Error GoTo 0
+
+    gRunning = True
+    gLastSize = 0
+    gIdleTicks = 0
+    document.getElementById("btnRun").disabled = True
+    document.getElementById("btnRun").innerText = "转换中…"
+    document.getElementById("status").innerText = "正在备份并启动 Word，请勿操作弹出的 Word 窗口。"
+    document.getElementById("log").value = ""
+    document.getElementById("bar").style.width = "10%"
+    SetStep 2
+    LogLine "=== 启动 ==="
+
+    Dim cmd
+    cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File """ & QE(gDriver) & """ -Source """ & QE(src) & """ -Backup """ & QE(backup) & """ -Output """ & QE(outp) & """"
+    gShell.Run cmd, 0, False
+
+    gTimer = window.setInterval("PollLog()", 500)
+  End Sub
+
+  Sub PollLog
+    On Error Resume Next
+    Dim logf, ts, txt, sz
+    logf = gToolDir & "\run.log"
+    If gFso.FileExists(logf) Then
+      sz = gFso.GetFile(logf).Size
+      If sz <> gLastSize Then
+        Set ts = gFso.OpenTextFile(logf, 1, False, -1)
+        txt = ts.ReadAll
+        ts.Close
+        document.getElementById("log").value = txt
+        document.getElementById("log").scrollTop = document.getElementById("log").scrollHeight
+        gLastSize = sz
+        gIdleTicks = 0
+        If InStr(txt, "桌面备份:") > 0 Then SetStep 3
+        If InStr(txt, "进度 done=") > 0 Then document.getElementById("bar").style.width = "70%"
+        If InStr(txt, "==== DONE ====") > 0 Then
+          window.clearInterval gTimer
+          gRunning = False
+          document.getElementById("btnRun").disabled = False
+          document.getElementById("btnRun").innerText = "开始转换"
+          If InStr(txt, "已输出:") > 0 And InStr(txt, "运行异常") = 0 Then
+            document.getElementById("status").innerText = "完成。桌面已生成备份和已转 MathType 的结果文件。"
+            document.getElementById("bar").style.width = "100%"
+            SetStep 4
+          Else
+            document.getElementById("status").innerText = "转换失败。请查看日志中的错误信息。"
+            document.getElementById("bar").style.width = "0%"
+            document.getElementById("st4").className = "st"
+          End If
+        End If
+      Else
+        gIdleTicks = gIdleTicks + 1
+        If gIdleTicks > 600 Then
+          window.clearInterval gTimer
+          gRunning = False
+          document.getElementById("btnRun").disabled = False
+          document.getElementById("btnRun").innerText = "开始转换"
+          document.getElementById("status").innerText = "超过 5 分钟无日志更新，已停止等待。"
+        End If
+      End If
+    End If
+    On Error GoTo 0
+  End Sub
+
+  Sub LogLine(s)
+    Dim el, t
+    Set el = document.getElementById("log")
+    t = "[" & Time & "] " & s
+    If el.value <> "" Then t = el.value & vbCrLf & t
+    el.value = t
+    el.scrollTop = el.scrollHeight
+  End Sub
+
+  Sub OpenToolDir
+    gShell.Run "explorer.exe """ & gToolDir & """", 1, False
+  End Sub
+</script>
+</head>
+<body>
+<div class="hd">
+  <h1>LaTeX <span class="arrow">→</span> MathType<span class="tag">一键转换</span></h1>
+  <p>自动备份原件到桌面 · 扫描并转换 $...$ 公式 · 原件始终不动</p>
+</div>
+<div class="steps">
+  <span class="st on" id="st1"><span class="dot"></span>选择文件</span>
+  <span class="st" id="st2"><span class="dot"></span>备份到桌面</span>
+  <span class="st" id="st3"><span class="dot"></span>转换公式</span>
+  <span class="st" id="st4"><span class="dot"></span>完成</span>
+  <span class="lnk" onclick="OpenToolDir">打开工具目录</span>
+</div>
+<div class="wrap">
+  <div class="card">
+    <div class="ct"><span class="badge">1</span>选择源文档</div>
+    <input type="file" id="fileInput" accept=".docx" onchange="OnFilePicked()">
+    <div><span class="sel" id="selname">未选择文件</span></div>
+  </div>
+  <div class="card">
+    <div class="ct"><span class="badge">2</span>路径确认（选文件后自动填好，也可手动粘贴）</div>
+    <table class="paths">
+      <tr><td class="lbl">源文件</td><td><input type="text" id="src" onchange="OnPathChange()"></td></tr>
+      <tr><td class="lbl">桌面备份</td><td><input type="text" id="backup"></td></tr>
+      <tr><td class="lbl">输出结果</td><td><input type="text" id="out"></td></tr>
+    </table>
+  </div>
+  <div class="runrow"><button class="run" id="btnRun" onclick="RunConvert">开始转换</button></div>
+  <div class="barbg"><div class="bar" id="bar"></div></div>
+  <div class="status" id="status">等待选择文件</div>
+  <div class="loghd">运行日志　<b>（实时）</b></div>
+  <textarea id="log" readonly spellcheck="false"></textarea>
+</div>
+</body>
+</html>

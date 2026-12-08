@@ -1,0 +1,15 @@
+# 运行时生成
+tools/run.log
+tools/clicker.log
+tools/stop.flag
+
+# 测试/临时文件
+*.docx
+*.doc
+~$*
+_test*
+*.tmp
+
+# Python
+__pycache__/
+*.pyc
